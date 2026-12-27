@@ -44,6 +44,10 @@ Set `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIRE
 
 Run `flutter analyze` and `flutter build apk --debug` from the repository root to check the shared client.
 
+### Member 4 notifications and demo
+
+FCM delivery, device-token ownership, notification channels, tap revalidation, and 112/108 dialer shortcuts are integrated into the shared app and backend. The emulator uses a simulated notification adapter; production delivery stays disabled unless `NOTIFICATION_ADAPTER=fcm` is explicitly configured. Never enable real FCM while exercising demo accounts or fake locations. See [Member 4 notifications and demo checklist](docs/member4-notifications-demo.md) for setup and the manual test matrix.
+
 ## Local development
 
 1. Install Node.js 22 and the Firebase CLI.

@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { geohashForLocation } from "geofire-common";
 import { expect, it, vi } from "vitest";
-import { acceptEmergency, cancelEmergency, createEmergency, escalateEmergency, getEmergency, listEmergencyInvitations, setDoctorAvailability, verifyDoctor } from "../src/index.js";
+import { acceptEmergency, cancelEmergency, createEmergency, escalateEmergency, getEmergency, listEmergencyInvitations, registerDeviceToken, removeDeviceToken, setDoctorAvailability, verifyDoctor } from "../src/index.js";
+import { tokenHash } from "../src/notifications.js";
 
 const enqueue = vi.hoisted(() => vi.fn());
 vi.mock("firebase-admin/functions", () => ({ getFunctions: () => ({ taskQueue: () => ({ enqueue }) }) }));
@@ -18,6 +19,27 @@ async function user(role: string) {
   await db.doc(`users/${uid}`).set({ role });
   return uid;
 }
+
+it("keeps device token ownership tied to the latest authenticated account", async () => {
+  const firstUid = await user("patient");
+  const secondUid = await user("doctor");
+  const token = "demo-fcm-token-for-emulator-only-with-more-than-20-characters";
+  const digest = tokenHash(token);
+  await registerDeviceToken.run(request(firstUid, { token, platform: "android" }));
+  expect((await db.doc(`deviceTokens/${firstUid}/tokens/${digest}`).get()).get("ownerUid")).toBe(firstUid);
+  expect((await db.doc(`deviceTokenOwners/${digest}`).get()).get("ownerUid")).toBe(firstUid);
+
+  await registerDeviceToken.run(request(secondUid, { token, platform: "android" }));
+  expect((await db.doc(`deviceTokens/${firstUid}/tokens/${digest}`).get()).exists).toBe(false);
+  expect((await db.doc(`deviceTokens/${secondUid}/tokens/${digest}`).get()).get("ownerUid")).toBe(secondUid);
+  expect((await db.doc(`deviceTokenOwners/${digest}`).get()).get("ownerUid")).toBe(secondUid);
+
+  await removeDeviceToken.run(request(firstUid, { token }));
+  expect((await db.doc(`deviceTokens/${secondUid}/tokens/${digest}`).get()).exists).toBe(true);
+  await removeDeviceToken.run(request(secondUid, { token }));
+  expect((await db.doc(`deviceTokens/${secondUid}/tokens/${digest}`).get()).exists).toBe(false);
+  expect((await db.doc(`deviceTokenOwners/${digest}`).get()).exists).toBe(false);
+});
 
 it("commits one SOS for concurrent duplicates and rejects a changed payload", async () => {
   const uid = await user("patient");

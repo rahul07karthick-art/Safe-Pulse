@@ -1,9 +1,18 @@
 import 'package:material_ui/material_ui.dart';
+import '../../core/notifications/emergency_dialer.dart';
 
 class SharedHomeScreen extends StatelessWidget {
-  const SharedHomeScreen({required this.firebaseConfigured, super.key});
+  const SharedHomeScreen({
+    required this.firebaseConfigured,
+    this.showDemoNotificationTools = false,
+    this.simulateNotification,
+    super.key,
+  });
 
   final bool firebaseConfigured;
+  final bool showDemoNotificationTools;
+  final Future<void> Function({required String type, required String emergencyId, String? status})?
+      simulateNotification;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +37,38 @@ class SharedHomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             _StatusCard(firebaseConfigured: firebaseConfigured),
+            const SizedBox(height: 16),
+            Text(
+              'Emergency dialer shortcuts',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'These buttons only open the dialer. They never place a call automatically.',
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => EmergencyDialer.openDialer('112'),
+                  icon: const Icon(Icons.phone_outlined),
+                  label: const Text('Open 112 dialer'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => EmergencyDialer.openDialer('108'),
+                  icon: const Icon(Icons.phone_outlined),
+                  label: const Text('Open 108 dialer'),
+                ),
+              ],
+            ),
+            if (showDemoNotificationTools && simulateNotification != null) ...[
+              const SizedBox(height: 20),
+              _NotificationDemoPanel(onSimulate: simulateNotification!),
+            ],
             const SizedBox(height: 20),
             Text(
               'Team modules',
@@ -66,6 +107,67 @@ class SharedHomeScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _NotificationDemoPanel extends StatefulWidget {
+  const _NotificationDemoPanel({required this.onSimulate});
+
+  final Future<void> Function({required String type, required String emergencyId, String? status}) onSimulate;
+
+  @override
+  State<_NotificationDemoPanel> createState() => _NotificationDemoPanelState();
+}
+
+class _NotificationDemoPanelState extends State<_NotificationDemoPanel> {
+  final _emergencyId = TextEditingController();
+  String _status = 'ACCEPTED';
+
+  @override
+  void dispose() {
+    _emergencyId.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Notification test adapter (emulator only)', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        const Text('Enter an opaque seeded emergency ID. Taps still recheck the signed-in role and backend state.'),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _emergencyId,
+          autocorrect: false,
+          decoration: const InputDecoration(labelText: 'Opaque emergency ID'),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          value: _status,
+          decoration: const InputDecoration(labelText: 'Patient update status'),
+          items: const [
+            DropdownMenuItem(value: 'ACCEPTED', child: Text('Accepted')),
+            DropdownMenuItem(value: 'EN_ROUTE', child: Text('Travelling')),
+            DropdownMenuItem(value: 'ARRIVED', child: Text('Arrived')),
+            DropdownMenuItem(value: 'COMPLETED', child: Text('Completed')),
+          ],
+          onChanged: (value) { if (value != null) setState(() => _status = value); },
+        ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, children: [
+          OutlinedButton(
+            onPressed: () => widget.onSimulate(type: 'invitation', emergencyId: _emergencyId.text.trim()),
+            child: const Text('Simulate invitation'),
+          ),
+          OutlinedButton(
+            onPressed: () => widget.onSimulate(type: 'patient_update', emergencyId: _emergencyId.text.trim(), status: _status),
+            child: const Text('Simulate patient update'),
+          ),
+        ]),
+      ]),
+    ),
+  );
 }
 
 class _StatusCard extends StatelessWidget {

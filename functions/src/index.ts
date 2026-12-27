@@ -10,6 +10,7 @@ import { logger, params } from "firebase-functions";
 import { geohashQueryBounds, geohashForLocation } from "geofire-common";
 import { z } from "zod";
 import { claimEmergency, hasActiveAssignment, openInvitation } from "./dispatch.js";
+import { createNotificationAdapter, tokenHash } from "./notifications.js";
 import { CATEGORIES, canTransition, validLocation, type EmergencyCategory, type EmergencyStatus, type LocationInput, type NotificationAdapter, type Role } from "./types.js";
 
 // The Tasks emulator accepts a placeholder account. Supplying it avoids a
@@ -36,6 +37,8 @@ const locationOnlySchema = envelopeSchema(z.object({ location: locationSchema })
 const availabilitySchema = envelopeSchema(z.object({ available: z.boolean() }).strict());
 const verifySchema = envelopeSchema(z.object({ doctorId: documentId, decision: z.enum(["VERIFIED", "REJECTED"]), reason: z.string().trim().max(500).optional() }).strict());
 const invitationsSchema = envelopeSchema(z.object({}).strict());
+const registerTokenSchema = envelopeSchema(z.object({ token: z.string().trim().min(20).max(4096).refine(token => !/\s/.test(token)), platform: z.enum(["android", "ios"]) }).strict());
+const removeTokenSchema = envelopeSchema(z.object({ token: z.string().trim().min(20).max(4096).refine(token => !/\s/.test(token)) }).strict());
 
 function fail(code: ConstructorParameters<typeof HttpsError>[0], message: string, retryable = false): never {
   throw new HttpsError(code, message, { ok: false, error: { code: code.toUpperCase().replaceAll("-", "_"), message, retryable } });
@@ -139,10 +142,40 @@ async function checkRateLimit(tx: Transaction, uid: string, operation: string, l
   tx.set(ref, { count: count + 1, expiresAt: Timestamp.fromMillis((windowId + 2) * 60_000) });
 }
 
-const notifications: NotificationAdapter = {
-  async sendDoctorInvitation() { /* Member 4 supplies delivery. */ },
-  async sendPatientUpdate() { /* Member 4 supplies delivery. */ },
-};
+const notifications: NotificationAdapter = createNotificationAdapter(db);
+
+export const registerDeviceToken = callable("registerDeviceToken", registerTokenSchema, ["patient", "doctor", "admin"], async (uid, input, tx) => {
+  const digest = tokenHash(input.token);
+  const ownerRef = db.doc(`deviceTokenOwners/${digest}`);
+  const ownRef = db.doc(`deviceTokens/${uid}/tokens/${digest}`);
+  const [owner, own] = await tx.getAll(ownerRef, ownRef);
+  await checkRateLimit(tx, uid, "registerDeviceToken", 30);
+  const previousUid = owner.get("ownerUid") as string | undefined;
+  if (previousUid && previousUid !== uid) tx.delete(db.doc(`deviceTokens/${previousUid}/tokens/${digest}`));
+  tx.set(ownRef, {
+    tokenHash: digest,
+    token: input.token,
+    platform: input.platform,
+    ownerUid: uid,
+    updatedAt: FieldValue.serverTimestamp(),
+    createdAt: own.get("createdAt") ?? FieldValue.serverTimestamp(),
+  });
+  tx.set(ownerRef, { tokenHash: digest, ownerUid: uid, updatedAt: FieldValue.serverTimestamp() });
+  return { registered: true };
+});
+
+export const removeDeviceToken = callable("removeDeviceToken", removeTokenSchema, ["patient", "doctor", "admin"], async (uid, input, tx) => {
+  const digest = tokenHash(input.token);
+  const ownerRef = db.doc(`deviceTokenOwners/${digest}`);
+  const ref = db.doc(`deviceTokens/${uid}/tokens/${digest}`);
+  const [owner, token] = await tx.getAll(ownerRef, ref);
+  await checkRateLimit(tx, uid, "removeDeviceToken", 60);
+  if (token.exists && token.get("ownerUid") === uid && owner.get("ownerUid") === uid) {
+    tx.delete(ref);
+    tx.delete(ownerRef);
+  }
+  return { removed: true };
+});
 
 async function dispatch(emergencyId: string, stage: number) {
   const ref = db.collection("emergencies").doc(emergencyId);

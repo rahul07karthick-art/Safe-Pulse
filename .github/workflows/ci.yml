@@ -1,0 +1,59 @@
+name: SafePulse CI
+
+on:
+  push:
+    branches: [develop, member4]
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - name: Install and check Functions
+        working-directory: functions
+        run: |
+          npm ci
+          npm run build
+          npm test
+          npm run lint
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Run Firestore emulator checks
+        working-directory: functions
+        run: npm run test:emulator
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - name: Analyze Flutter app
+        run: |
+          flutter pub get
+          flutter analyze
+      - name: Build demo Android APK
+        run: flutter build apk --debug --dart-define=USE_FIREBASE_EMULATORS=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: safepulse-demo-android-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

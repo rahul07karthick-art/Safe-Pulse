@@ -33,6 +33,7 @@ service cloud.firestore {
       allow write: if false;
     }
     match /deviceTokens/{uid}/{document=**} { allow read, write: if false; }
+    match /deviceTokenOwners/{tokenHash} { allow read, write: if false; }
     match /auditLogs/{document=**} { allow read, write: if false; }
     match /idempotency/{document=**} { allow read, write: if false; }
     match /{document=**} { allow read, write: if false; }

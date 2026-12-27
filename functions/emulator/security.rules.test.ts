@@ -22,6 +22,8 @@ beforeEach(async () => {
     await setDoc(doc(db, "doctors/doctor-1"), { verificationStatus: "VERIFIED" });
     await setDoc(doc(db, "emergencies/active"), { patientId: "patient-1", assignedDoctorId: "doctor-1", status: "EN_ROUTE", patientLocation: { latitude: 1, longitude: 2 } });
     await setDoc(doc(db, "emergencies/finished"), { patientId: "patient-1", assignedDoctorId: "doctor-1", status: "COMPLETED", patientLocation: { latitude: 1, longitude: 2 } });
+    await setDoc(doc(db, "deviceTokens/patient-1/tokens/token-hash"), { ownerUid: "patient-1", tokenHash: "token-hash", token: "fake-emulator-token" });
+    await setDoc(doc(db, "deviceTokenOwners/token-hash"), { ownerUid: "patient-1", tokenHash: "token-hash" });
   });
 });
 
@@ -41,5 +43,13 @@ describe("emergency Firestore access", () => {
 
   it("denies client writes even for the patient owner", async () => {
     await assertFails(setDoc(doc(env.authenticatedContext("patient-1").firestore(), "emergencies/active"), { status: "COMPLETED" }));
+  });
+
+  it("denies client access to device tokens and their ownership index", async () => {
+    const client = env.authenticatedContext("patient-1").firestore();
+    await assertFails(getDoc(doc(client, "deviceTokens/patient-1/tokens/token-hash")));
+    await assertFails(setDoc(doc(client, "deviceTokens/patient-1/tokens/token-hash"), { token: "replaced" }));
+    await assertFails(getDoc(doc(client, "deviceTokenOwners/token-hash")));
+    await assertFails(setDoc(doc(client, "deviceTokenOwners/token-hash"), { ownerUid: "patient-1" }));
   });
 });

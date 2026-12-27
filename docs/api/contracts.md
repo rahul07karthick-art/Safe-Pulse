@@ -50,6 +50,8 @@ Client and admin callables accept the common Firebase request envelope. The priv
 | `verifyDoctor` | admin | `doctorId`, `decision: VERIFIED \| REJECTED`, optional `reason` | `{ doctorId, verificationStatus }` |
 | `getEmergency` | owning patient or assigned doctor | `emergencyId` | authorized emergency view, including assigned doctor location while active |
 | `getEmergencyETA` | owning patient or assigned doctor | `emergencyId` | `{ etaSeconds }` or `{ etaSeconds: null }` |
+| `registerDeviceToken` | signed-in patient, doctor, or admin | `token`, `platform: android \| ios` | `{ registered: true }` |
+| `removeDeviceToken` | signed-in token owner | `token` | `{ removed: true }` |
 
 ## Shared Firestore model
 
@@ -59,7 +61,7 @@ Client and admin callables accept the common Firebase request envelope. The priv
 - `emergencies/{id}`: owner UID, status, category, precise patient location, optional landmark/details, assigned doctor UID, stage/radius, server timestamps, and terminal metadata. Precise location is returned only to the owner or assigned doctor while the emergency is active.
 - `dispatchAttempts/{emergencyId}_{doctorUid}`: invitation dedupe key, stage, rounded distance in metres, status, and expiry. No precise patient location.
 - `emergencyContacts/{uid}/contacts/{id}`: owner controlled contacts and consent metadata; access remains owner only.
-- `deviceTokens/{uid}/tokens/{tokenHash}`: token hash, platform, timestamps. FCM adapter owns token delivery and invalid-token cleanup.
+- `deviceTokens/{uid}/tokens/{tokenHash}`: server-only FCM token, its hash, platform, timestamps, and owner UID. Clients never read or write this path. `deviceTokenOwners/{tokenHash}` is a server-only ownership index that ensures a refreshed or account-switched device token belongs to one UID at a time.
 - `auditLogs/{id}`: actor, action, target IDs, outcome, and timestamp. Never include coordinates, medical detail, auth tokens, FCM tokens, or document contents.
 - `idempotency/{uid_operation_requestId}`: request hash and response, with server timestamp and a seven-day `expiresAt` TTL.
 - `rateLimits/{uid_operation_window}`: short-lived operation counters with TTL enabled on `expiresAt`; documents are never client readable.
@@ -70,7 +72,7 @@ Clients cannot directly write emergency state, role, verification, assignment, t
 
 Search starts at 1 km, then expands to 2 km and 3 km after configurable 20-second waits. Geohash lookup supplies candidates; the backend applies Haversine distance and excludes unverified, unavailable, stale, invalid, previously invited, and ineligible doctors. A doctor can receive no more than one invitation per emergency. Acceptance uses a Firestore transaction and exactly one doctor can win. Durable Cloud Tasks re-read emergency status and stage before dispatching or escalating. Cloud Tasks uses a stable task ID for each emergency and stage. If enqueue fails, a retry can resume that stage without creating a second invitation. When the third search window ends without an acceptance, the task marks the emergency `NO_RESPONDER`. Use `listEmergencyInvitations` to refresh when push is delayed.
 
-`NotificationAdapter.sendDoctorInvitation({ doctorId, emergencyId, category, distanceM, expiresAt })` and `sendPatientUpdate({ patientId, emergencyId, status })` are best-effort interfaces. Push payloads contain only opaque IDs and minimal alert text. Delivery failure does not roll back SOS creation or state changes. Precise location is never sent in push payloads.
+`NotificationAdapter.sendDoctorInvitation({ doctorId, emergencyId, category, distanceM, expiresAt })` and `sendPatientUpdate({ patientId, emergencyId, status })` are best-effort interfaces. FCM invitation copy does not include category, distance, name, location, or medical details. Patient updates are sent for `ACCEPTED`, `EN_ROUTE`, `ARRIVED`, and `COMPLETED`. Data payloads contain an opaque emergency ID, event type, stable opaque notification ID, and lifecycle status when relevant. Android uses the stable ID as a notification tag so duplicate sends replace the same notification. Delivery failure does not roll back SOS creation or state changes. Precise location is never sent in push payloads.
 
 ## Examples
 
@@ -84,7 +86,7 @@ Search starts at 1 km, then expands to 2 km and 3 km after configurable 20-secon
 
 ## Configuration and limitations
 
-Deploy to separate Firebase development, staging, and production projects. Enable Auth, Firestore, Functions, Storage, Cloud Tasks, App Check, and the relevant APIs; billing may be required. Configure `ROUTES_API_KEY` as a server secret with API restrictions. No credentials belong in Git. The default notification adapter does nothing. Member 4 can connect delivery to invitation creation and patient status changes. Invitation and emergency state remain available without push. Map ETA is optional and failure returns `null`. Use emulator accounts and simulated locations only. SafePulse does not diagnose, prescribe, guarantee a responder, or replace official emergency services.
+Deploy to separate Firebase development, staging, and production projects. Enable Auth, Firestore, Functions, Storage, Cloud Tasks, App Check, and the relevant APIs; billing may be required. Configure `ROUTES_API_KEY` as a server secret with API restrictions. No credentials belong in Git. The production notification adapter is disabled unless `NOTIFICATION_ADAPTER=fcm` is explicitly configured. The Functions emulator uses a simulated adapter by default and never contacts FCM. Invitation and emergency state remain available without push. Map ETA is optional and failure returns `null`. Use emulator accounts and simulated locations only. SafePulse does not diagnose, prescribe, guarantee a responder, or replace official emergency services.
 
 New terminal transitions remove patient coordinates, landmarks and free text immediately. Daily maintenance purges those fields from legacy terminal records after 30 days and deletes stale doctor location records. Firestore TTL expires request receipts after seven days and rate counters after two minutes. The prototype keeps emergency status and audit metadata.
 
