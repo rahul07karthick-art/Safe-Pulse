@@ -1,4 +1,4 @@
-.firebaserc
+gha-creds-*.json
 .env
 .env.*
 !.env.example

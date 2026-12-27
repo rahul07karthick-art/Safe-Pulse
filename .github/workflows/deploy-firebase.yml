@@ -1,0 +1,59 @@
+name: Deploy SafePulse backend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: firebase-safe-pulse-e5637
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FIREBASE_PROJECT_ID: safe-pulse-e5637
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Build backend
+        working-directory: functions
+        run: |
+          npm ci
+          npm run build
+          npm test
+          npm run lint
+
+      - name: Check Google Cloud identity configuration
+        env:
+          FIREBASE_WIF_PROVIDER: ${{ vars.FIREBASE_WIF_PROVIDER }}
+        run: |
+          if [ -z "$FIREBASE_WIF_PROVIDER" ]; then
+            echo "::error::Set the FIREBASE_WIF_PROVIDER repository variable using docs/firebase-deployment.md."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: safe-pulse-e5637
+          workload_identity_provider: ${{ vars.FIREBASE_WIF_PROVIDER }}
+          service_account: github-firebase-deploy@safe-pulse-e5637.iam.gserviceaccount.com
+
+      - name: Deploy functions, rules and indexes
+        run: |
+          ./functions/node_modules/.bin/firebase deploy --non-interactive \
+            --project "$FIREBASE_PROJECT_ID" --only functions,firestore,storage
