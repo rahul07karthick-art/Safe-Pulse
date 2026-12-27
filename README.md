@@ -14,6 +14,36 @@ SafePulse is an assistive coordination prototype for connecting a patient or bys
 
 FCM is behind the adapter seam described in the API contract and is intentionally left for Member 4. The client application remains owned by Members 1 and 2.
 
+## Shared Flutter app
+
+The Flutter app now lives at the repository root. Use Flutter **3.50.4 stable** and Android SDK **36** (or a newer compatible toolchain). Its shared dependencies include Riverpod, Firebase Auth, Firestore, Functions, Messaging, and Storage. The shared app shell is in `lib/app/`; the team module paths are:
+
+- Member 1: `lib/features/patient/`, `lib/features/auth/`, and `lib/features/onboarding/`
+- Member 2: `lib/features/doctor/` and `lib/features/navigation/`
+- Member 4: `lib/core/notifications/` and `lib/features/admin/`
+- Shared backend client: `lib/core/api/firebase_emergency_api.dart`
+- Shared Dart contract package: `shared/lib/safepulse_contract.dart` (`shared/safepulse_contract.dart` remains a compatibility export)
+
+The app opens without Firebase configuration and shows that Firebase is disconnected. The Firebase callable client implements the shared Dart interface in `shared/safepulse_contract.dart`; each new mutation needs a unique UUID `requestId`. If a mutation's result is uncertain and you retry it, reuse the same ID and payload so the backend returns the original result instead of starting a second operation.
+
+### Run against local Firebase emulators
+
+1. Install Flutter 3.50.4 stable, Android SDK 36, and accept Android SDK licenses.
+2. Run `flutter pub get` from the repository root.
+3. Copy `tool/firebase.local.example.json` to `tool/firebase.local.json`. This local file is ignored by Git.
+4. In one terminal, run `cd functions && npm ci && npm run serve` to start the Auth, Functions, Firestore, and Storage emulators.
+5. In another terminal, run `flutter run --dart-define-from-file=tool/firebase.local.json`.
+
+The example config uses the `demo-safepulse` emulator project and the Android emulator host `10.0.2.2`. It includes a demo Storage bucket name because Firebase Storage requires a bucket even when using its emulator. Cleartext traffic is enabled only in the Android debug manifest for local emulators, and FCM token auto-init is disabled in debug until Member 4 configures real messaging.
+
+The sample emulator config targets the Android Emulator. To connect a physical device over a trusted development LAN, set the Auth, Functions, Firestore, and Storage emulator hosts in `firebase.json` to `0.0.0.0`, set `FIREBASE_EMULATOR_HOST` to the development machine's LAN address, and restrict firewall access to that device. Do not expose emulators on a public network. Use emulator accounts and simulated locations only.
+
+### Connect a real Firebase development project
+
+Set `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_PROJECT_ID`, and `FIREBASE_STORAGE_BUCKET` through local `--dart-define` values. Set `USE_FIREBASE_EMULATORS` to `false` or omit it. Do not commit local Firebase settings. Keep production credentials and server secrets out of the Flutter app; client Firebase options are not authorization, and the backend remains responsible for roles and permissions.
+
+Run `flutter analyze` and `flutter build apk --debug` from the repository root to check the shared client.
+
 ## Local development
 
 1. Install Node.js 22 and the Firebase CLI.

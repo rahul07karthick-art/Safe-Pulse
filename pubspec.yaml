@@ -1,0 +1,27 @@
+name: safepulse
+description: Shared SafePulse Flutter app.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cloud_functions: ^7.2.0
+  firebase_auth: ^7.2.0
+  firebase_core: ^5.3.0
+  flutter_riverpod: ^3.5.0
+  safepulse_contract:
+    path: shared
+  material_ui: ^1.14.0
+  cloud_firestore: ^7.3.0
+  firebase_messaging: ^17.2.0
+  firebase_storage: ^14.2.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

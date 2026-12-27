@@ -12,7 +12,7 @@
     "test": "vitest run src",
     "test:rules": "vitest run emulator --testTimeout 25000",
     "test:emulator": "firebase --config ../firebase.json --project demo-safepulse emulators:exec --only firestore \"npm run test:rules\"",
-    "serve": "npm run build && firebase --config ../firebase.json --project demo-safepulse emulators:start --only auth,functions,firestore",
+    "serve": "npm run build && firebase --config ../firebase.json --project demo-safepulse emulators:start --only auth,functions,firestore,storage",
     "deploy": "firebase --config ../firebase.json deploy --only functions"
   },
   "dependencies": {

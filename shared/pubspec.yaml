@@ -1,0 +1,6 @@
+name: safepulse_contract
+description: Shared SafePulse Dart wire contract.
+publish_to: none
+
+environment:
+  sdk: ^3.14.4

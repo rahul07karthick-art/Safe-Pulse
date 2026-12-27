@@ -11,3 +11,15 @@ ui-debug.log
 *.log
 service-account*.json
 *-firebase-adminsdk-*.json
+
+# Flutter / Android generated files
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+coverage/
+android/.gradle/
+android/local.properties
+*.iml
+.idea/
+tool/firebase.local.json
