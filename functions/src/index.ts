@@ -9,6 +9,7 @@ import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import { logger, params } from "firebase-functions";
 import { geohashQueryBounds, geohashForLocation } from "geofire-common";
 import { z } from "zod";
+import { claimEmergency } from "./dispatch.js";
 import { CATEGORIES, canTransition, validLocation, type EmergencyCategory, type EmergencyStatus, type LocationInput, type Role } from "./types.js";
 
 initializeApp();
@@ -214,14 +215,7 @@ export const setDoctorAvailability = callable("setDoctorAvailability", availabil
 });
 
 export const acceptEmergency = callable("acceptEmergency", emergencySchema, ["doctor"], async (uid, { emergencyId }) => {
-  const emergencyRef = db.collection("emergencies").doc(emergencyId); const doctorRef = db.collection("doctors").doc(uid); const attemptRef = db.collection("dispatchAttempts").doc(`${emergencyId}_${uid}`);
-  await db.runTransaction(async tx => {
-    const [emergency, doctor, attempt] = await Promise.all([tx.get(emergencyRef), tx.get(doctorRef), tx.get(attemptRef)]);
-    if (!emergency.exists || !doctor.exists || emergency.get("status") !== "SEARCHING" || doctor.get("verificationStatus") !== "VERIFIED" || doctor.get("available") !== true || !attempt.exists || attempt.get("status") !== "INVITED") fail("failed-precondition", "This invitation is no longer available.");
-    tx.update(emergencyRef, { status: "ACCEPTED", assignedDoctorId: uid, acceptedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-    tx.update(attemptRef, { status: "ACCEPTED", respondedAt: FieldValue.serverTimestamp() });
-    tx.update(doctorRef, { available: false, updatedAt: FieldValue.serverTimestamp() });
-  });
+  if (!await claimEmergency(db, uid, emergencyId)) fail("failed-precondition", "This invitation is no longer available.");
   return { emergencyId, status: "ACCEPTED" };
 });
 

@@ -14,7 +14,6 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await env.clearFirestore();
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     await setDoc(doc(db, "users/patient-1"), { role: "patient" });
