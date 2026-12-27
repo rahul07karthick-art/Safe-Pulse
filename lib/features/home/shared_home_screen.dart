@@ -144,7 +144,7 @@ class _NotificationDemoPanelState extends State<_NotificationDemoPanel> {
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
-          value: _status,
+          initialValue: _status,
           decoration: const InputDecoration(labelText: 'Patient update status'),
           items: const [
             DropdownMenuItem(value: 'ACCEPTED', child: Text('Accepted')),
@@ -152,7 +152,11 @@ class _NotificationDemoPanelState extends State<_NotificationDemoPanel> {
             DropdownMenuItem(value: 'ARRIVED', child: Text('Arrived')),
             DropdownMenuItem(value: 'COMPLETED', child: Text('Completed')),
           ],
-          onChanged: (value) { if (value != null) setState(() => _status = value); },
+          onChanged: (value) {
+            if (value != null) {
+              setState(() => _status = value);
+            }
+          },
         ),
         const SizedBox(height: 8),
         Wrap(spacing: 8, children: [

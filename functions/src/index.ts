@@ -37,8 +37,8 @@ const locationOnlySchema = envelopeSchema(z.object({ location: locationSchema })
 const availabilitySchema = envelopeSchema(z.object({ available: z.boolean() }).strict());
 const verifySchema = envelopeSchema(z.object({ doctorId: documentId, decision: z.enum(["VERIFIED", "REJECTED"]), reason: z.string().trim().max(500).optional() }).strict());
 const invitationsSchema = envelopeSchema(z.object({}).strict());
-const registerTokenSchema = envelopeSchema(z.object({ token: z.string().trim().min(20).max(4096).refine(token => !/\s/.test(token)), platform: z.enum(["android", "ios"]) }).strict());
-const removeTokenSchema = envelopeSchema(z.object({ token: z.string().trim().min(20).max(4096).refine(token => !/\s/.test(token)) }).strict());
+const registerFidSchema = envelopeSchema(z.object({ fid: z.string().trim().min(20).max(256).refine(fid => !/\s/.test(fid)), platform: z.enum(["android", "ios"]) }).strict());
+const removeFidSchema = envelopeSchema(z.object({ fid: z.string().trim().min(20).max(256).refine(fid => !/\s/.test(fid)) }).strict());
 
 function fail(code: ConstructorParameters<typeof HttpsError>[0], message: string, retryable = false): never {
   throw new HttpsError(code, message, { ok: false, error: { code: code.toUpperCase().replaceAll("-", "_"), message, retryable } });
@@ -144,8 +144,8 @@ async function checkRateLimit(tx: Transaction, uid: string, operation: string, l
 
 const notifications: NotificationAdapter = createNotificationAdapter(db);
 
-export const registerDeviceToken = callable("registerDeviceToken", registerTokenSchema, ["patient", "doctor", "admin"], async (uid, input, tx) => {
-  const digest = tokenHash(input.token);
+export const registerDeviceToken = callable("registerDeviceToken", registerFidSchema, ["patient", "doctor", "admin"], async (uid, input, tx) => {
+  const digest = tokenHash(input.fid);
   const ownerRef = db.doc(`deviceTokenOwners/${digest}`);
   const ownRef = db.doc(`deviceTokens/${uid}/tokens/${digest}`);
   const [owner, own] = await tx.getAll(ownerRef, ownRef);
@@ -154,7 +154,7 @@ export const registerDeviceToken = callable("registerDeviceToken", registerToken
   if (previousUid && previousUid !== uid) tx.delete(db.doc(`deviceTokens/${previousUid}/tokens/${digest}`));
   tx.set(ownRef, {
     tokenHash: digest,
-    token: input.token,
+    fid: input.fid,
     platform: input.platform,
     ownerUid: uid,
     updatedAt: FieldValue.serverTimestamp(),
@@ -164,8 +164,8 @@ export const registerDeviceToken = callable("registerDeviceToken", registerToken
   return { registered: true };
 });
 
-export const removeDeviceToken = callable("removeDeviceToken", removeTokenSchema, ["patient", "doctor", "admin"], async (uid, input, tx) => {
-  const digest = tokenHash(input.token);
+export const removeDeviceToken = callable("removeDeviceToken", removeFidSchema, ["patient", "doctor", "admin"], async (uid, input, tx) => {
+  const digest = tokenHash(input.fid);
   const ownerRef = db.doc(`deviceTokenOwners/${digest}`);
   const ref = db.doc(`deviceTokens/${uid}/tokens/${digest}`);
   const [owner, token] = await tx.getAll(ownerRef, ref);

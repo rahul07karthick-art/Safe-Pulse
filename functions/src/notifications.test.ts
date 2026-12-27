@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { notificationId, patientStatusCopy, safeNotificationData, tokenHash } from "./notifications.js";
 
 describe("SafePulse notification payloads", () => {
-  it("hashes device tokens instead of using them as document identifiers", () => {
+  it("hashes opaque device identifiers instead of using them as document identifiers", () => {
     const token = "demo-device-token-with-enough-length-to-validate-1234567890";
     expect(tokenHash(token)).toMatch(/^[a-f0-9]{64}$/);
     expect(tokenHash(token)).not.toBe(token);

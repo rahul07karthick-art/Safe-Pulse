@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { getMessaging, type MulticastMessage } from "firebase-admin/messaging";
+import { getMessaging, type FidMulticastMessage } from "firebase-admin/messaging";
 import type { Firestore, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
 import type { EmergencyCategory, EmergencyStatus, NotificationAdapter } from "./types.js";
@@ -87,11 +87,11 @@ export class FcmNotificationAdapter implements NotificationAdapter {
   private async sendToUser(uid: string, message: { type: string; emergencyId: string; title: string; body: string; data: Record<string, string>; ttlMs: number }): Promise<void> {
     const snapshot = await this.db.collection(`deviceTokens/${uid}/tokens`).get();
     if (snapshot.empty) return;
-    const docs = snapshot.docs.filter(doc => typeof doc.get("token") === "string" && doc.get("token").length > 0);
+    const docs = snapshot.docs.filter(doc => typeof doc.get("fid") === "string" && doc.get("fid").length > 0);
     for (let offset = 0; offset < docs.length; offset += 500) {
       const batch = docs.slice(offset, offset + 500);
-      const payload: MulticastMessage = {
-        tokens: batch.map(doc => doc.get("token") as string),
+      const payload: FidMulticastMessage = {
+        fids: batch.map(doc => doc.get("fid") as string),
         notification: { title: message.title, body: message.body },
         data: message.data,
         android: {

@@ -30,22 +30,27 @@ Future<void> signOutAndRemoveDeviceToken({
   final currentMessaging = messaging ?? FirebaseMessaging.instance;
   final currentFunctions = functions ?? FirebaseFunctions.instanceFor(region: 'us-central1');
   if (!_emulatorMode) {
+    var didUnregister = false;
     try {
-      final token = await currentMessaging.getToken();
-      if (token != null && currentAuth.currentUser != null) {
+      final unregisteredFid = currentMessaging.onUnregistered.first;
+      await currentMessaging.unregister();
+      didUnregister = true;
+      final fid = await unregisteredFid.timeout(const Duration(seconds: 15));
+      if (currentAuth.currentUser != null) {
         await currentFunctions.httpsCallable('removeDeviceToken').call({
           'requestId': _requestId(),
-          'data': {'token': token},
+          'data': {'fid': fid},
         });
       }
     } catch (_) {
-      // Deleting the local token below prevents this installation from
-      // receiving pushes for the account that is signing out.
+      // Sign-out must remain possible if registration or backend cleanup fails.
     }
-    try {
-      await currentMessaging.deleteToken();
-    } catch (_) {
-      // Invalid tokens are removed by the backend adapter on its next send.
+    if (!didUnregister) {
+      try {
+        await currentMessaging.unregister();
+      } catch (_) {
+        // Invalid installations are removed by the backend adapter on its next send.
+      }
     }
   }
   await currentAuth.signOut();
@@ -53,13 +58,12 @@ Future<void> signOutAndRemoveDeviceToken({
 
 class NotificationService {
   NotificationService({
-    required GlobalKey<NavigatorState> navigatorKey,
+    required this._navigatorKey,
     FirebaseAuth? auth,
     FirebaseFirestore? firestore,
     FirebaseFunctions? functions,
     FirebaseMessaging? messaging,
-  }) : _navigatorKey = navigatorKey,
-       _auth = auth ?? FirebaseAuth.instance,
+  }) : _auth = auth ?? FirebaseAuth.instance,
        _firestore = firestore ?? FirebaseFirestore.instance,
        _functions = functions ?? FirebaseFunctions.instanceFor(region: 'us-central1'),
        _messaging = messaging ?? FirebaseMessaging.instance;
@@ -86,7 +90,8 @@ class NotificationService {
     _subscriptions.add(FirebaseMessaging.onMessage.listen(_showForegroundNotification));
     _subscriptions.add(FirebaseMessaging.onMessageOpenedApp.listen(_handleRemoteTap));
     if (!_emulatorMode) {
-      _subscriptions.add(_messaging.onTokenRefresh.listen(_registerToken));
+      _subscriptions.add(_messaging.onRegistered.listen(_registerInstallation));
+      _subscriptions.add(_messaging.onUnregistered.listen(_removeInstallation));
       _subscriptions.add(_auth.authStateChanges().listen((user) async {
         await _profileSubscription?.cancel();
         _profileSubscription = null;
@@ -147,12 +152,14 @@ class NotificationService {
   /// identity needed to remove this device's token.
   Future<void> unregisterBeforeSignOut() async {
     if (_emulatorMode) return;
-    final token = await _messaging.getToken();
-    if (token == null || _auth.currentUser == null) return;
     try {
+      final unregisteredFid = _messaging.onUnregistered.first;
+      await _messaging.unregister();
+      final fid = await unregisteredFid.timeout(const Duration(seconds: 15));
+      if (_auth.currentUser == null) return;
       await _functions.httpsCallable('removeDeviceToken').call({
         'requestId': _requestId(),
-        'data': {'token': token},
+        'data': {'fid': fid},
       });
     } catch (_) {
       // Sign-out must remain possible when the network is unavailable.
@@ -164,11 +171,15 @@ class NotificationService {
   }
 
   Future<void> _enableForUser(User user) async {
-    if (_emulatorMode || _auth.currentUser?.uid != user.uid) return;
+    if (_emulatorMode || _auth.currentUser?.uid != user.uid) {
+      return;
+    }
     try {
       final profile = await _firestore.collection('users').doc(user.uid).get();
       if (_auth.currentUser?.uid != user.uid ||
-          !{'patient', 'doctor', 'admin'}.contains(profile.data()?['role'])) return;
+          !{'patient', 'doctor', 'admin'}.contains(profile.data()?['role'])) {
+        return;
+      }
       final settings = await _messaging.requestPermission(
         alert: true,
         badge: true,
@@ -176,24 +187,42 @@ class NotificationService {
       );
       if (settings.authorizationStatus == AuthorizationStatus.denied) return;
       await _messaging.setAutoInitEnabled(true);
-      final token = await _messaging.getToken();
-      if (token != null) await _registerToken(token);
+      final registeredFid = _messaging.onRegistered.first;
+      await _messaging.register();
+      final fid = await registeredFid.timeout(const Duration(seconds: 15));
+      if (_auth.currentUser?.uid == user.uid) {
+        await _registerInstallation(fid);
+      }
     } on FirebaseFunctionsException {
       // Token registration is best-effort; the backend state remains usable.
     } on FirebaseException {
       // A disconnected Firebase project should not block app use.
+    } on TimeoutException {
+      // A delayed registration callback is retried on the next authenticated start.
     }
   }
 
-  Future<void> _registerToken(String token) async {
+  Future<void> _registerInstallation(String fid) async {
     if (_emulatorMode || _auth.currentUser == null) return;
     try {
       await _functions.httpsCallable('registerDeviceToken').call({
         'requestId': _requestId(),
-        'data': {'token': token, 'platform': 'android'},
+        'data': {'fid': fid, 'platform': 'android'},
       });
     } on FirebaseFunctionsException {
-      // Retried on the next token refresh or authenticated app start.
+      // Retried on the next installation refresh or authenticated app start.
+    }
+  }
+
+  Future<void> _removeInstallation(String fid) async {
+    if (_emulatorMode || _auth.currentUser == null) return;
+    try {
+      await _functions.httpsCallable('removeDeviceToken').call({
+        'requestId': _requestId(),
+        'data': {'fid': fid},
+      });
+    } on FirebaseFunctionsException {
+      // Explicit sign-out also attempts server cleanup before unregistering.
     }
   }
 

@@ -34,7 +34,7 @@ The app opens without Firebase configuration and shows that Firebase is disconne
 4. In one terminal, run `cd functions && npm ci && npm run serve` to start the Auth, Functions, Firestore, and Storage emulators.
 5. In another terminal, run `flutter run --dart-define-from-file=tool/firebase.local.json`.
 
-The example config uses the `demo-safepulse` emulator project and the Android emulator host `10.0.2.2`. It includes a demo Storage bucket name because Firebase Storage requires a bucket even when using its emulator. Cleartext traffic is enabled only in the Android debug manifest for local emulators, and FCM token auto-init is disabled in debug until Member 4 configures real messaging.
+The example config uses the `demo-safepulse` emulator project and the Android emulator host `10.0.2.2`. It includes a demo Storage bucket name because Firebase Storage requires a bucket even when using its emulator. Cleartext traffic is enabled only in the Android debug manifest for local emulators. The demo adapter prevents real notification sends; production FCM registration uses Firebase Installation IDs (FIDs).
 
 The sample emulator config targets the Android Emulator. To connect a physical device over a trusted development LAN, set the Auth, Functions, Firestore, and Storage emulator hosts in `firebase.json` to `0.0.0.0`, set `FIREBASE_EMULATOR_HOST` to the development machine's LAN address, and restrict firewall access to that device. Do not expose emulators on a public network. Use emulator accounts and simulated locations only.
 

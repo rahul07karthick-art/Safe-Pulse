@@ -20,23 +20,23 @@ async function user(role: string) {
   return uid;
 }
 
-it("keeps device token ownership tied to the latest authenticated account", async () => {
+it("keeps device installation ownership tied to the latest authenticated account", async () => {
   const firstUid = await user("patient");
   const secondUid = await user("doctor");
-  const token = "demo-fcm-token-for-emulator-only-with-more-than-20-characters";
-  const digest = tokenHash(token);
-  await registerDeviceToken.run(request(firstUid, { token, platform: "android" }));
+  const fid = "demo-firebase-installation-id-for-emulator-only-123456";
+  const digest = tokenHash(fid);
+  await registerDeviceToken.run(request(firstUid, { fid, platform: "android" }));
   expect((await db.doc(`deviceTokens/${firstUid}/tokens/${digest}`).get()).get("ownerUid")).toBe(firstUid);
   expect((await db.doc(`deviceTokenOwners/${digest}`).get()).get("ownerUid")).toBe(firstUid);
 
-  await registerDeviceToken.run(request(secondUid, { token, platform: "android" }));
+  await registerDeviceToken.run(request(secondUid, { fid, platform: "android" }));
   expect((await db.doc(`deviceTokens/${firstUid}/tokens/${digest}`).get()).exists).toBe(false);
   expect((await db.doc(`deviceTokens/${secondUid}/tokens/${digest}`).get()).get("ownerUid")).toBe(secondUid);
   expect((await db.doc(`deviceTokenOwners/${digest}`).get()).get("ownerUid")).toBe(secondUid);
 
-  await removeDeviceToken.run(request(firstUid, { token }));
+  await removeDeviceToken.run(request(firstUid, { fid }));
   expect((await db.doc(`deviceTokens/${secondUid}/tokens/${digest}`).get()).exists).toBe(true);
-  await removeDeviceToken.run(request(secondUid, { token }));
+  await removeDeviceToken.run(request(secondUid, { fid }));
   expect((await db.doc(`deviceTokens/${secondUid}/tokens/${digest}`).get()).exists).toBe(false);
   expect((await db.doc(`deviceTokenOwners/${digest}`).get()).exists).toBe(false);
 });

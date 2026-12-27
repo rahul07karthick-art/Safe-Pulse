@@ -50,8 +50,8 @@ Client and admin callables accept the common Firebase request envelope. The priv
 | `verifyDoctor` | admin | `doctorId`, `decision: VERIFIED \| REJECTED`, optional `reason` | `{ doctorId, verificationStatus }` |
 | `getEmergency` | owning patient or assigned doctor | `emergencyId` | authorized emergency view, including assigned doctor location while active |
 | `getEmergencyETA` | owning patient or assigned doctor | `emergencyId` | `{ etaSeconds }` or `{ etaSeconds: null }` |
-| `registerDeviceToken` | signed-in patient, doctor, or admin | `token`, `platform: android \| ios` | `{ registered: true }` |
-| `removeDeviceToken` | signed-in token owner | `token` | `{ removed: true }` |
+| `registerDeviceToken` | signed-in patient, doctor, or admin | `fid`, `platform: android \| ios` | `{ registered: true }` |
+| `removeDeviceToken` | signed-in installation owner | `fid` | `{ removed: true }` |
 
 ## Shared Firestore model
 
@@ -61,8 +61,8 @@ Client and admin callables accept the common Firebase request envelope. The priv
 - `emergencies/{id}`: owner UID, status, category, precise patient location, optional landmark/details, assigned doctor UID, stage/radius, server timestamps, and terminal metadata. Precise location is returned only to the owner or assigned doctor while the emergency is active.
 - `dispatchAttempts/{emergencyId}_{doctorUid}`: invitation dedupe key, stage, rounded distance in metres, status, and expiry. No precise patient location.
 - `emergencyContacts/{uid}/contacts/{id}`: owner controlled contacts and consent metadata; access remains owner only.
-- `deviceTokens/{uid}/tokens/{tokenHash}`: server-only FCM token, its hash, platform, timestamps, and owner UID. Clients never read or write this path. `deviceTokenOwners/{tokenHash}` is a server-only ownership index that ensures a refreshed or account-switched device token belongs to one UID at a time.
-- `auditLogs/{id}`: actor, action, target IDs, outcome, and timestamp. Never include coordinates, medical detail, auth tokens, FCM tokens, or document contents.
+- `deviceTokens/{uid}/tokens/{tokenHash}`: server-only Firebase Installation ID (FID), its hash, platform, timestamps, and owner UID. Clients never read or write this path. `deviceTokenOwners/{tokenHash}` is a server-only ownership index that ensures a refreshed or account-switched installation belongs to one UID at a time.
+- `auditLogs/{id}`: actor, action, target IDs, outcome, and timestamp. Never include coordinates, medical detail, auth tokens, FCM tokens, FIDs, or document contents.
 - `idempotency/{uid_operation_requestId}`: request hash and response, with server timestamp and a seven-day `expiresAt` TTL.
 - `rateLimits/{uid_operation_window}`: short-lived operation counters with TTL enabled on `expiresAt`; documents are never client readable.
 
