@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function userRole() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : null;
+    }
+    function assignedActive(emergency) {
+      return signedIn() && emergency.assignedDoctorId == request.auth.uid
+        && emergency.status in ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'];
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || userRole() == 'admin');
+      allow write: if false;
+    }
+    match /doctors/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || userRole() == 'admin');
+      allow write: if false;
+    }
+    match /doctorLocations/{uid} { allow read, write: if false; }
+    match /emergencies/{emergencyId} {
+      allow read: if signedIn() && (resource.data.patientId == request.auth.uid || assignedActive(resource.data));
+      allow write: if false;
+    }
+    match /dispatchAttempts/{attemptId} { allow read, write: if false; }
+    match /emergencyContacts/{uid}/{document=**} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /deviceTokens/{uid}/{document=**} { allow read, write: if false; }
+    match /auditLogs/{document=**} { allow read, write: if false; }
+    match /idempotency/{document=**} { allow read, write: if false; }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

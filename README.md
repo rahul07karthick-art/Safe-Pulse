@@ -1,0 +1,34 @@
+# SafePulse backend foundation
+
+SafePulse is an assistive coordination prototype for connecting a patient or bystander with nearby verified doctors. Official emergency services remain the primary response route. This repository currently contains Member 3's Firebase backend and shared API contract.
+
+## Stack and owned scope
+
+- Firebase Authentication and Admin SDK role lookup
+- Cloud Functions v2 callable operations and durable Cloud Tasks escalation
+- Cloud Firestore emergency, doctor, location, dispatch, idempotency, and audit records
+- Firestore and Storage deny-by-default rules
+- Geohash candidate search with Haversine distance filtering
+- Optional Google Routes ETA from a server secret
+- Shared API contract at `docs/api/contracts.md` and Flutter client types at `shared/safepulse_contract.dart`
+
+FCM is behind the adapter seam described in the API contract and is intentionally left for Member 4. The client application remains owned by Members 1 and 2.
+
+## Local development
+
+1. Install Node.js 22 and the Firebase CLI.
+2. Copy `.firebaserc.example` to `.firebaserc` and set an isolated development project ID. Do not commit real project config or credentials.
+3. Run `cd functions && npm ci && npm run build && npm test && npm run lint`.
+4. With JDK 25 available, run `npm run test:emulator` from `functions/` to test Firestore access rules in the emulator.
+5. Run `npm run serve` from `functions/` to start the local Functions and Firestore emulators.
+6. Create simulated Auth users and seed their `users/{uid}` / `doctors/{uid}` records through an emulator-only script or console. Never use real patient data or send live notifications during development.
+
+Protected callables require Firebase Auth. Release builds should enable App Check (`ENFORCE_APP_CHECK=true`) after configuring a provider. Create `ROUTES_API_KEY` in Firebase Secret Manager before deploying `getEmergencyETA`; ETA failures return `null`.
+
+## Deployment prerequisites
+
+Separate development, staging, and production Firebase projects. Enable Authentication, Cloud Firestore, Cloud Functions, Cloud Tasks, Storage, App Check, and the required Google Routes API. Cloud Tasks and Maps/Routes may require a billing-enabled plan; set quotas and budget alerts. Deploy rules and functions only after emulator review.
+
+The assigned doctor must be verified by an authorized admin workflow. Client roles and state are ignored. Exact patient location is readable only by the patient or the assigned doctor during an active emergency. Push payloads should contain only the opaque emergency ID.
+
+This implementation is an MVP foundation, not validated for real medical emergency operations. It does not diagnose, prescribe, guarantee responder availability or push delivery, or replace official emergency services.
