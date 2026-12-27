@@ -6,7 +6,7 @@ This is the shared contract for the patient, doctor, and backend modules. It des
 
 Every callable operation requires a Firebase Authentication ID token. The server reads `users/{uid}.role`; a client supplied role is ignored. Doctor operations also check `doctors/{uid}.verificationStatus` and availability on the server. Admin operations require a server assigned `admin` role. Firebase App Check is enforced when the release environment is configured.
 
-Requests use `{ "requestId": "<UUID>", "data": { ... } }`. The request ID is required and scoped to the authenticated UID and operation. Repeating the same ID and payload returns the saved result; reusing it with a different payload returns `IDEMPOTENCY_CONFLICT`. Server timestamps, user roles, verification, assignment, search radius, and state are never accepted as authoritative client fields.
+Requests use `{ "requestId": "<UUID>", "data": { ... } }`. The request ID is required and scoped to the authenticated UID and operation. Mutation results are committed in the same Firestore transaction as their writes. Repeating a mutation with the same ID and payload returns the original result for up to seven days. Reusing that ID with a different payload returns `IDEMPOTENCY_CONFLICT`. Read operations check current authorization and fetch fresh data on every call. An admin dispatch retry reuses the stage and invitation dedupe keys. Server timestamps, user roles, verification, assignment, search radius, and state are never accepted as authoritative client fields.
 
 Success: `{ "ok": true, "data": { ... }, "serverTime": "<ISO-8601>" }`.
 
@@ -26,11 +26,11 @@ ARRIVED   -> COMPLETED | CANCELLED
 COMPLETED, CANCELLED, NO_RESPONDER -> terminal
 ```
 
-Only a verified assigned doctor can advance `ACCEPTED -> EN_ROUTE -> ARRIVED -> COMPLETED`; only the owning patient can cancel before completion. An admin can perform an audited correction through a separate protected workflow. A task may move `SEARCHING -> NO_RESPONDER` only after the final dispatch stage has been checked. Reassignment is not part of this initial contract.
+Only a verified assigned doctor can advance `ACCEPTED -> EN_ROUTE -> ARRIVED -> COMPLETED`; only the owning patient can cancel before completion. A task may move `SEARCHING -> NO_RESPONDER` only after the final dispatch stage has been checked. Assignments are exclusive until completion or cancellation. If the doctor can no longer respond, the patient can cancel and submit a new request.
 
 ## Operations
 
-All operations below are authenticated callable functions and accept the common request envelope.
+Client and admin callables accept the common Firebase request envelope. The private `escalateEmergency` queue handler accepts only a task payload.
 
 | Operation | Caller | `data` fields | Result |
 |---|---|---|---|
@@ -39,9 +39,10 @@ All operations below are authenticated callable functions and accept the common 
 | `updatePatientLocation` | owning patient | `emergencyId`, `location` | `{ emergencyId, updated: true }` |
 | `updateDoctorLocation` | verified doctor | `location` | `{ updated: true }` |
 | `setDoctorAvailability` | verified doctor | `available` | `{ available }` |
-| `findNearbyDoctors` | backend/admin | `emergencyId`, optional `radiusKm` for internal use only | `{ doctors: [{ doctorId, distanceM }] }` |
-| `dispatchEmergency` | backend only | `emergencyId`, `stage` | `{ invitedCount, stage }` |
-| `escalateEmergency` | durable task only | `emergencyId`, `stage` | `{ status, stage }` |
+| `findNearbyDoctors` | backend/admin | `emergencyId` (radius comes from the current stage) | `{ doctors: [{ doctorId, distanceM }] }` |
+| `dispatchEmergency` | admin | `emergencyId` | `{ status, stage, radiusKm?, invitedCount? }` |
+| `escalateEmergency` | durable task only | `emergencyId`, `stage` | no response body |
+| `listEmergencyInvitations` | verified doctor | `{}` | `{ invitations: [{ emergencyId, category, distanceM, expiresAt }] }` (up to 50 active invitations) |
 | `acceptEmergency` | verified available doctor | `emergencyId` | `{ emergencyId, status: ACCEPTED }` |
 | `declineEmergency` | invited doctor | `emergencyId` | `{ emergencyId, declined: true }` |
 | `updateEmergencyStatus` | assigned doctor | `emergencyId`, `status: EN_ROUTE \| ARRIVED` | `{ emergencyId, status }` |
@@ -53,10 +54,10 @@ All operations below are authenticated callable functions and accept the common 
 ## Shared Firestore model
 
 - `users/{uid}`: server-managed `role` (`patient`, `doctor`, `admin`), profile display fields, creation time.
-- `doctors/{uid}`: registration metadata, `verificationStatus`, `available`, review audit metadata. Never store verification documents in this collection.
-- `doctorLocations/{uid}`: precise `{ latitude, longitude, accuracyM, geohash, observedAt }`; readable only by trusted backend code. Stale after 2 minutes.
+- `doctors/{uid}`: registration metadata, `verificationStatus`, `available`, `activeEmergencyId`, review audit metadata. Never store verification documents in this collection.
+- `doctorLocations/{uid}`: precise `{ location: { latitude, longitude, accuracyM? }, geohash, observedAt }`; readable only by trusted backend code. Stale after 2 minutes.
 - `emergencies/{id}`: owner UID, status, category, precise patient location, optional landmark/details, assigned doctor UID, stage/radius, server timestamps, and terminal metadata. Precise location is returned only to the owner or assigned doctor while the emergency is active.
-- `dispatchAttempts/{emergencyId}_{doctorUid}`: invitation dedupe key, stage, status, timestamps. No precise patient location.
+- `dispatchAttempts/{emergencyId}_{doctorUid}`: invitation dedupe key, stage, rounded distance in metres, status, and expiry. No precise patient location.
 - `emergencyContacts/{uid}/contacts/{id}`: owner controlled contacts and consent metadata; access remains owner only.
 - `deviceTokens/{uid}/tokens/{tokenHash}`: token hash, platform, timestamps. FCM adapter owns token delivery and invalid-token cleanup.
 - `auditLogs/{id}`: actor, action, target IDs, outcome, and timestamp. Never include coordinates, medical detail, auth tokens, FCM tokens, or document contents.
@@ -67,7 +68,7 @@ Clients cannot directly write emergency state, role, verification, assignment, t
 
 ## Dispatch and notification behavior
 
-Search starts at 1 km, then expands to 2 km and 3 km after configurable 20-second waits. Geohash lookup supplies candidates; the backend applies Haversine distance and excludes unverified, unavailable, stale, invalid, previously invited, and ineligible doctors. A doctor can receive no more than one invitation per emergency. Acceptance uses a Firestore transaction and exactly one doctor can win. Durable Cloud Tasks re-read emergency status and stage before dispatching or escalating. No in-memory timers are used.
+Search starts at 1 km, then expands to 2 km and 3 km after configurable 20-second waits. Geohash lookup supplies candidates; the backend applies Haversine distance and excludes unverified, unavailable, stale, invalid, previously invited, and ineligible doctors. A doctor can receive no more than one invitation per emergency. Acceptance uses a Firestore transaction and exactly one doctor can win. Durable Cloud Tasks re-read emergency status and stage before dispatching or escalating. Cloud Tasks uses a stable task ID for each emergency and stage. If enqueue fails, a retry can resume that stage without creating a second invitation. When the third search window ends without an acceptance, the task marks the emergency `NO_RESPONDER`. Use `listEmergencyInvitations` to refresh when push is delayed.
 
 `NotificationAdapter.sendDoctorInvitation({ doctorId, emergencyId, category, distanceM, expiresAt })` and `sendPatientUpdate({ patientId, emergencyId, status })` are best-effort interfaces. Push payloads contain only opaque IDs and minimal alert text. Delivery failure does not roll back SOS creation or state changes. Precise location is never sent in push payloads.
 
@@ -83,6 +84,8 @@ Search starts at 1 km, then expands to 2 km and 3 km after configurable 20-secon
 
 ## Configuration and limitations
 
-Deploy to separate Firebase development, staging, and production projects. Enable Auth, Firestore, Functions, Storage, Cloud Tasks, App Check, and the relevant APIs; billing may be required. Configure `ROUTES_API_KEY` as a server secret with API restrictions. No credentials belong in Git. The FCM adapter is injected by the notification owner; absent that adapter, dispatch is recorded but push is unavailable. Map ETA is optional and failure returns `null`. Use emulator accounts and simulated locations only. SafePulse does not diagnose, prescribe, guarantee a responder, or replace official emergency services.
+Deploy to separate Firebase development, staging, and production projects. Enable Auth, Firestore, Functions, Storage, Cloud Tasks, App Check, and the relevant APIs; billing may be required. Configure `ROUTES_API_KEY` as a server secret with API restrictions. No credentials belong in Git. The default notification adapter does nothing. Member 4 can connect delivery to invitation creation and patient status changes. Invitation and emergency state remain available without push. Map ETA is optional and failure returns `null`. Use emulator accounts and simulated locations only. SafePulse does not diagnose, prescribe, guarantee a responder, or replace official emergency services.
 
-`pruneSensitiveData` runs daily: it deletes stale doctor location documents after the two-minute freshness window and purges precise patient coordinates, landmark, and free-text details 30 days after a terminal state. Emergency status and non-sensitive operational metadata remain for audit. Configure Firestore TTL for `idempotency.expiresAt` (seven days) and `rateLimits.expiresAt` (two-minute windows), as declared in `firestore.indexes.json`.
+New terminal transitions remove patient coordinates, landmarks and free text immediately. Daily maintenance purges those fields from legacy terminal records after 30 days and deletes stale doctor location records. Firestore TTL expires request receipts after seven days and rate counters after two minutes. The prototype keeps emergency status and audit metadata.
+
+Verification documents belong under `doctor-verification/{uid}/`. Before a pilot, configure a bucket lifecycle policy reflecting the review and appeal window. A privileged operator can remove specific objects from that path when a retention or deletion request falls outside the automated policy.

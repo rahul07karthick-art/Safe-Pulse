@@ -19,15 +19,15 @@ FCM is behind the adapter seam described in the API contract and is intentionall
 1. Install Node.js 22 and the Firebase CLI.
 2. Copy `.firebaserc.example` to `.firebaserc` and set an isolated development project ID. Do not commit real project config or credentials.
 3. Run `cd functions && npm ci && npm run build && npm test && npm run lint`.
-4. With JDK 25 available, run `npm run test:emulator` from `functions/` to test Firestore access rules in the emulator.
-5. Run `npm run serve` from `functions/` to start the local Functions and Firestore emulators.
-6. Create simulated Auth users and seed their `users/{uid}` / `doctors/{uid}` records through an emulator-only script or console. Never use real patient data or send live notifications during development.
+4. With JDK 25 available, run `npm run test:emulator` from `functions/` to exercise Firestore rules, SOS idempotency, admin verification, concurrent acceptance, invitation expiry, cancellation, stale GPS, escalation, task retry, and the no-responder path. The queue boundary is simulated in these tests.
+5. Run `npm run serve` from `functions/` to start the local Auth, Functions and Firestore emulators.
+6. For manual testing, create simulated Auth users and seed their `users/{uid}` / `doctors/{uid}` records through an emulator-only script or console. Never use real patient data or send live notifications during development.
 
-Protected callables require Firebase Auth. Release builds should enable App Check (`ENFORCE_APP_CHECK=true`) after configuring a provider. Create `ROUTES_API_KEY` in Firebase Secret Manager before deploying `getEmergencyETA`; ETA failures return `null`.
+Dispatch waits 20 seconds at each search radius by default. Set `DISPATCH_STAGE_WAIT_SECONDS` in the Functions environment to change it. Protected callables require Firebase Auth. Release builds should enable App Check (`ENFORCE_APP_CHECK=true`) after configuring a provider. Create `ROUTES_API_KEY` in Firebase Secret Manager before deploying `getEmergencyETA`; ETA failures return `null`.
 
 ## Deployment prerequisites
 
-Separate development, staging, and production Firebase projects. Enable Authentication, Cloud Firestore, Cloud Functions, Cloud Tasks, Storage, App Check, and the required Google Routes API. Cloud Tasks and Maps/Routes may require a billing-enabled plan; set quotas and budget alerts. Deploy rules and functions only after emulator review.
+Separate development, staging, and production Firebase projects. Enable Authentication, Cloud Firestore, Cloud Functions, Cloud Tasks, Cloud Scheduler, Storage, App Check, and the required Google Routes API. Cloud Tasks and Maps/Routes may require a billing-enabled plan; set quotas and budget alerts. Deploy rules and functions only after emulator review.
 
 The assigned doctor must be verified by an authorized admin workflow. Client roles and state are ignored. Exact patient location is readable only by the patient or the assigned doctor during an active emergency. Push payloads should contain only the opaque emergency ID.
 

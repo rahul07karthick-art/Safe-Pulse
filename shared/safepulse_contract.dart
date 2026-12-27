@@ -1,7 +1,29 @@
 /// Wire contract shared by the Flutter patient and doctor clients.
-enum EmergencyStatus { searching, accepted, enRoute, arrived, completed, cancelled, noResponder }
+enum EmergencyStatus {
+  searching('SEARCHING'),
+  accepted('ACCEPTED'),
+  enRoute('EN_ROUTE'),
+  arrived('ARRIVED'),
+  completed('COMPLETED'),
+  cancelled('CANCELLED'),
+  noResponder('NO_RESPONDER');
 
-enum EmergencyCategory { cardiac, chestPain, stroke, allergicReaction, roadAccident, breathing, other }
+  const EmergencyStatus(this.wireValue);
+  final String wireValue;
+}
+
+enum EmergencyCategory {
+  cardiac('CARDIAC'),
+  chestPain('CHEST_PAIN'),
+  stroke('STROKE'),
+  allergicReaction('ALLERGIC_REACTION'),
+  roadAccident('ROAD_ACCIDENT'),
+  breathing('BREATHING'),
+  other('OTHER');
+
+  const EmergencyCategory(this.wireValue);
+  final String wireValue;
+}
 
 class GeoPointInput {
   const GeoPointInput({required this.latitude, required this.longitude, this.accuracyM});
@@ -32,11 +54,11 @@ class ApiError {
 }
 
 class ApiResponse<T> {
-  const ApiResponse({required this.ok, this.data, this.error, required this.serverTime});
+  const ApiResponse({required this.ok, this.data, this.error, this.serverTime});
   final bool ok;
   final T? data;
   final ApiError? error;
-  final DateTime serverTime;
+  final DateTime? serverTime;
 }
 
 /// Backend entry points are exposed as Firebase callable functions.
@@ -48,5 +70,9 @@ abstract interface class EmergencyApi {
   Future<ApiResponse<Map<String, Object?>>> updateEmergencyStatus(ApiRequest<Map<String, Object?>> request);
   Future<ApiResponse<Map<String, Object?>>> completeEmergency(ApiRequest<Map<String, Object?>> request);
   Future<ApiResponse<Map<String, Object?>>> getEmergency(ApiRequest<Map<String, Object?>> request);
+  Future<ApiResponse<Map<String, Object?>>> listEmergencyInvitations(ApiRequest<Map<String, Object?>> request);
+  Future<ApiResponse<Map<String, Object?>>> setDoctorAvailability(ApiRequest<Map<String, Object?>> request);
+  Future<ApiResponse<Map<String, Object?>>> updateDoctorLocation(ApiRequest<Map<String, Object?>> request);
+  Future<ApiResponse<Map<String, Object?>>> updatePatientLocation(ApiRequest<Map<String, Object?>> request);
   Future<ApiResponse<Map<String, Object?>>> getEmergencyETA(ApiRequest<Map<String, Object?>> request);
 }

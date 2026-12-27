@@ -19,6 +19,7 @@ beforeEach(async () => {
     await setDoc(doc(db, "users/patient-1"), { role: "patient" });
     await setDoc(doc(db, "users/doctor-1"), { role: "doctor" });
     await setDoc(doc(db, "users/doctor-2"), { role: "doctor" });
+    await setDoc(doc(db, "doctors/doctor-1"), { verificationStatus: "VERIFIED" });
     await setDoc(doc(db, "emergencies/active"), { patientId: "patient-1", assignedDoctorId: "doctor-1", status: "EN_ROUTE", patientLocation: { latitude: 1, longitude: 2 } });
     await setDoc(doc(db, "emergencies/finished"), { patientId: "patient-1", assignedDoctorId: "doctor-1", status: "COMPLETED", patientLocation: { latitude: 1, longitude: 2 } });
   });

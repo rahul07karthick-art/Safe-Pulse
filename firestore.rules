@@ -9,7 +9,9 @@ service cloud.firestore {
     }
     function assignedActive(emergency) {
       return signedIn() && emergency.assignedDoctorId == request.auth.uid
-        && emergency.status in ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'];
+        && emergency.status in ['ACCEPTED', 'EN_ROUTE', 'ARRIVED']
+        && userRole() == 'doctor'
+        && get(/databases/$(database)/documents/doctors/$(request.auth.uid)).data.verificationStatus == 'VERIFIED';
     }
 
     match /users/{uid} {
