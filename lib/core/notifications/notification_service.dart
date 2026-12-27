@@ -5,7 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 const _notificationChannel = MethodChannel('safepulse/notifications');
@@ -83,8 +83,8 @@ class NotificationService {
         await _handleTap(Map<String, Object?>.from(call.arguments as Map));
       }
     });
-    _subscriptions.add(_messaging.onMessage.listen(_showForegroundNotification));
-    _subscriptions.add(_messaging.onMessageOpenedApp.listen(_handleRemoteTap));
+    _subscriptions.add(FirebaseMessaging.onMessage.listen(_showForegroundNotification));
+    _subscriptions.add(FirebaseMessaging.onMessageOpenedApp.listen(_handleRemoteTap));
     if (!_emulatorMode) {
       _subscriptions.add(_messaging.onTokenRefresh.listen(_registerToken));
       _subscriptions.add(_auth.authStateChanges().listen((user) async {
