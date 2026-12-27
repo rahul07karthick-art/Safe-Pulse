@@ -2,7 +2,7 @@ name: SafePulse CI
 
 on:
   push:
-    branches: [develop, member4]
+    branches: [develop, member4, member-4]
   pull_request:
     branches: [develop]
 
