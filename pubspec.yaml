@@ -19,8 +19,15 @@ dependencies:
   cloud_firestore: ^7.3.0
   firebase_messaging: ^17.2.0
   firebase_storage: ^14.2.0
+  google_maps_flutter: ^2.20.1
+  geolocator: ^14.2.0
+  url_launcher: ^6.3.3
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
   flutter_lints: ^6.0.0
 
 flutter:

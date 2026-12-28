@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../doctor/doctor_demo.dart';
 
 class SharedHomeScreen extends StatelessWidget {
   const SharedHomeScreen({required this.firebaseConfigured, super.key});
@@ -42,11 +43,14 @@ class SharedHomeScreen extends StatelessWidget {
               path: 'lib/features/patient/',
             ),
             const SizedBox(height: 10),
-            const _ModuleCard(
+            _ModuleCard(
               icon: Icons.medical_services_outlined,
-              title: 'Doctor app',
+              title: 'Doctor app · local preview',
               owner: 'Member 2',
               path: 'lib/features/doctor/',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const DoctorDemo()),
+              ),
             ),
             const SizedBox(height: 10),
             const _ModuleCard(
@@ -125,38 +129,43 @@ class _ModuleCard extends StatelessWidget {
     required this.title,
     required this.owner,
     required this.path,
+    this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String owner;
   final String path;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Icon(icon, color: colorScheme.primary),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 3),
-                  Text(
-                    '$owner · $path',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(icon, color: colorScheme.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 3),
+                    Text(
+                      '$owner - $path',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

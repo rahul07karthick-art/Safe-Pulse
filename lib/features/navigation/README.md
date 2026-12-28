@@ -1,3 +1,5 @@
-# Doctor navigation — Member 2
+# Doctor navigation
 
-Build the doctor navigation experience here. Call the backend ETA operation through the shared API client; keep provider secrets out of the app. Follow `docs/api/contracts.md`.
+`DoctorNavigationView` renders the assigned case on Google Maps when the native Maps SDK is configured. It displays the landmark and optional ETA, and opens external directions on request. The dashboard refreshes the assigned case periodically and removes the view when the response ends or a refresh fails.
+
+See `lib/features/doctor/README.md` for Android configuration and integration notes.

@@ -19,6 +19,7 @@ service-account*.json
 build/
 coverage/
 android/.gradle/
+android/.kotlin/
 android/local.properties
 *.iml
 .idea/
