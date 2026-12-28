@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_theme.dart';
+import '../features/auth/auth_gate.dart';
 import '../features/home/shared_home_screen.dart';
 
 class SafePulseApp extends StatelessWidget {
@@ -14,7 +15,9 @@ class SafePulseApp extends StatelessWidget {
       title: 'SafePulse',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: SharedHomeScreen(firebaseConfigured: firebaseConfigured),
+      home: firebaseConfigured
+          ? const AuthGate()
+          : SharedHomeScreen(firebaseConfigured: firebaseConfigured),
     );
   }
 }
