@@ -229,11 +229,12 @@ class _PatientHomeScreenState extends ConsumerState<PatientHomeScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Spacer(),
+                  const SizedBox(height: 24),
                   Text('Need emergency help?', style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
                   const SizedBox(height: 8),
                   Text('Tap SOS to share your current location and request a responder.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
@@ -274,7 +275,7 @@ class _PatientHomeScreenState extends ConsumerState<PatientHomeScreen> {
                       ),
                     ],
                   ],
-                  const Spacer(),
+                  const SizedBox(height: 24),
                   Card(
                     color: colors.errorContainer,
                     child: const Padding(

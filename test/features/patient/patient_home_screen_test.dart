@@ -33,6 +33,25 @@ void main() {
     );
   });
 
+  testWidgets('disabled GPS explains the problem and does not create a request', (
+    tester,
+  ) async {
+    final api = _FakeApi();
+    await tester.pumpWidget(
+      _app(
+        api: api,
+        location: _FakeLocation()..gpsDisabled = true,
+        store: _MemoryStore(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SOS'));
+    await tester.pumpAndSettle();
+
+    expect(api.created, isEmpty);
+    expect(find.textContaining('Turn on location services'), findsOneWidget);
+  });
+
   testWidgets('uncertain SOS retry reuses the saved ID and payload', (
     tester,
   ) async {
@@ -54,6 +73,19 @@ void main() {
     expect(api.created[1].data, api.created[0].data);
     expect(api.created[0].data['category'], 'OTHER');
     expect(find.text('Emergency status'), findsOneWidget);
+  });
+
+  testWidgets('rapid SOS taps create only one request', (tester) async {
+    final api = _FakeApi();
+    await tester.pumpWidget(
+      _app(api: api, location: _FakeLocation(), store: _MemoryStore()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SOS'));
+    await tester.tap(find.text('SOS'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(api.created, hasLength(1));
   });
 }
 
@@ -89,10 +121,12 @@ class _FakeUser implements User {
 
 class _FakeLocation implements PatientLocationService {
   bool deny = false;
+  bool gpsDisabled = false;
 
   @override
   Future<Position> getCurrentPosition() async {
     if (deny) throw const PermissionDeniedException('denied');
+    if (gpsDisabled) throw const LocationServiceDisabledException();
     return Position(
       longitude: 77.5946,
       latitude: 12.9716,

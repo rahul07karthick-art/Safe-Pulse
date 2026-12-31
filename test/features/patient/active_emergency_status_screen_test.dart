@@ -27,6 +27,30 @@ void main() {
     expect(api.cancelCalls, 1);
     expect(find.text('Emergency cancelled'), findsOneWidget);
   });
+
+  testWidgets('uncertain cancellation retry reuses the same request ID', (
+    tester,
+  ) async {
+    final api = _StatusApi()..failFirstCancel = true;
+    await tester.pumpWidget(_app(api));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cancel emergency request'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel request'));
+    await tester.pumpAndSettle();
+    expect(api.cancelRequestIds, hasLength(1));
+    expect(find.text('Searching for a responder'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel emergency request'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel request'));
+    await tester.pumpAndSettle();
+
+    expect(api.cancelRequestIds, hasLength(2));
+    expect(api.cancelRequestIds[1], api.cancelRequestIds[0]);
+    expect(find.text('Emergency cancelled'), findsOneWidget);
+  });
 }
 
 Widget _app(_StatusApi api) => ProviderScope(
@@ -42,6 +66,8 @@ Widget _app(_StatusApi api) => ProviderScope(
 class _StatusApi implements EmergencyApi {
   String status = 'SEARCHING';
   int cancelCalls = 0;
+  bool failFirstCancel = false;
+  final cancelRequestIds = <String>[];
 
   @override
   Future<ApiResponse<Map<String, Object?>>> getEmergency(
@@ -53,6 +79,17 @@ class _StatusApi implements EmergencyApi {
     ApiRequest<Map<String, Object?>> request,
   ) async {
     cancelCalls++;
+    cancelRequestIds.add(request.requestId);
+    if (failFirstCancel && cancelCalls == 1) {
+      return const ApiResponse(
+        ok: false,
+        error: ApiError(
+          code: 'UNAVAILABLE',
+          message: 'Unavailable',
+          retryable: true,
+        ),
+      );
+    }
     status = 'CANCELLED';
     return const ApiResponse(ok: true, data: {'status': 'CANCELLED'});
   }
